@@ -2,25 +2,44 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>BaaS</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BaaS - Full Version</title>
     <style>
         body { font-family: 'Inter', sans-serif; background: #f4f7f6; display: flex; flex-direction: column; align-items: center; padding: 20px; }
-        .container { width: 100%; max-width: 500px; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
-        input { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; }
-        button#mainBtn { background: #007bff; color: white; border: none; padding: 12px; border-radius: 6px; width: 100%; font-weight: 600; cursor: pointer; transition: 0.3s; }
-        .post { background: #fff; border: 1px solid #eaeaea; padding: 15px; margin-top: 15px; border-radius: 8px; width: 100%; max-width: 500px; position: relative; }
-        .like-btn { cursor: pointer; border: none; background: #f8f9fa; padding: 5px 12px; border-radius: 20px; font-size: 14px; transition: 0.2s; }
-        .like-btn:hover { background: #e2e6ea; }
-        .time { font-size: 11px; color: #999; float: right; }
+        .container { width: 100%; max-width: 500px; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        input { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; font-size: 14px; }
+        #mainBtn { background: #007bff; color: white; border: none; padding: 12px; border-radius: 6px; width: 100%; font-weight: 600; cursor: pointer; transition: 0.3s; }
+        #mainBtn:hover { background: #0056b3; }
+        #mainBtn:disabled { background: #ccc; }
+        
+        .search-container { width: 100%; max-width: 500px; margin-bottom: 10px; }
+        .search-input { background: #fff; border: 2px solid #007bff; }
+
+        .post { background: #fff; border: 1px solid #eaeaea; padding: 15px; margin-top: 15px; border-radius: 8px; width: 100%; max-width: 500px; position: relative; animation: fadeIn 0.3s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .delete-btn { position: absolute; top: 10px; right: 10px; background: none; border: none; color: #ff4d4d; cursor: pointer; font-size: 18px; padding: 5px; opacity: 0.6; transition: 0.2s; }
+        .delete-btn:hover { opacity: 1; scale: 1.1; }
+        
+        .like-btn { cursor: pointer; border: none; background: #f8f9fa; padding: 6px 15px; border-radius: 20px; font-size: 14px; transition: 0.2s; margin-top: 10px; border: 1px solid #eee; }
+        .like-btn:hover { background: #e2e6ea; border-color: #ddd; }
+        
+        .time { font-size: 11px; color: #999; float: right; margin-right: 25px; }
+        h3 { margin: 0 0 5px 0; color: #333; }
+        p { margin: 0; color: #666; font-size: 14px; }
     </style>
 </head>
 <body>
 
     <div class="container">
-        <h3>Панель управления данными</h3>
-        <input type="text" id="name" placeholder="Имя профиля">
-        <input type="email" id="email" placeholder="Рабочий Email">
-        <button id="mainBtn">Опубликовать в облако</button>
+        <h3>Новая запись</h3>
+        <input type="text" id="name" placeholder="Ваше имя">
+        <input type="email" id="email" placeholder="Ваш Email">
+        <button id="mainBtn">Опубликовать</button>
+    </div>
+
+    <div class="search-container">
+        <input type="text" id="searchInput" class="search-input" placeholder="🔍 Быстрый поиск по записям...">
     </div>
 
     <div id="feed" style="width: 100%; max-width: 500px;"></div>
@@ -29,11 +48,11 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
         import { 
             getFirestore, collection, addDoc, query, orderBy, onSnapshot, 
-            serverTimestamp, updateDoc, doc, increment 
+            serverTimestamp, updateDoc, doc, increment, deleteDoc 
         } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 
-        // КОНФИГУРАЦИЯ
-     const firebaseConfig = {
+        // Твоя конфигурация
+        const firebaseConfig = {
   apiKey: "AIzaSyCngRnVd05v-Gn3Jn-DSFoKGT-JrECfQgk",
   authDomain: "ddddd-9fadf.firebaseapp.com",
   projectId: "ddddd-9fadf",
@@ -45,47 +64,78 @@
         const app = initializeApp(firebaseConfig);
         const db = getFirestore(app);
 
-        // МЕТОД: АТОМАРНОЕ ОБНОВЛЕНИЕ (LIKES)
+        // --- 1. ФУНКЦИЯ ДОБАВЛЕНИЯ ---
+        document.getElementById('mainBtn').onclick = async () => {
+            const nameInp = document.getElementById('name');
+            const emailInp = document.getElementById('email');
+            const btn = document.getElementById('mainBtn');
+
+            if(nameInp.value.length < 3) return alert("Имя слишком короткое");
+
+            btn.disabled = true;
+            try {
+                await addDoc(collection(db, "requests"), {
+                    name: nameInp.value,
+                    email: emailInp.value,
+                    likes: 0,
+                    timestamp: serverTimestamp()
+                });
+                emailInp.value = ""; 
+            } catch (e) {
+                alert("Ошибка доступа. Проверьте Rules в консоли Firebase.");
+            }
+            btn.disabled = false;
+        };
+
+        // --- 2. ФУНКЦИЯ ЛАЙКА ---
         window.processLike = async (id) => {
             const docRef = doc(db, "requests", id);
             try {
                 await updateDoc(docRef, { likes: increment(1) });
             } catch (e) {
-                console.error("Validation Error:", e.message);
+                console.error("Лайк не прошел:", e.message);
             }
         };
 
-        // МЕТОД: ЗАПИСЬ С ВАЛИДАЦИЕЙ
-        document.getElementById('mainBtn').onclick = async () => {
-            const btn = document.getElementById('mainBtn');
-            btn.disabled = true;
-            try {
-                await addDoc(collection(db, "requests"), {
-                    name: document.getElementById('name').value,
-                    email: document.getElementById('email').value,
-                    likes: 0,
-                    timestamp: serverTimestamp()
-                });
-                document.getElementById('email').value = "";
-            } catch (e) {
-                alert("Ошибка безопасности: Данные отклонены сервером.");
+        // --- 3. ФУНКЦИЯ УДАЛЕНИЯ ---
+        window.deletePost = async (id) => {
+            if(confirm("Удалить эту запись навсегда?")) {
+                try {
+                    await deleteDoc(doc(db, "requests", id));
+                } catch (e) {
+                    alert("У вас нет прав на удаление!");
+                }
             }
-            btn.disabled = false;
         };
 
-        // МЕТОД: REAL-TIME СИНХРОНИЗАЦИЯ
+        // --- 4. ПОИСК (КЛИЕНТСКИЙ) ---
+        document.getElementById('searchInput').oninput = (e) => {
+            const filter = e.target.value.toLowerCase();
+            const posts = document.querySelectorAll('.post');
+            posts.forEach(post => {
+                const text = post.innerText.toLowerCase();
+                post.style.display = text.includes(filter) ? 'block' : 'none';
+            });
+        };
+
+        // --- 5. ОТОБРАЖЕНИЕ В РЕАЛЬНОМ ВРЕМЕНИ ---
         const q = query(collection(db, "requests"), orderBy("timestamp", "desc"));
         onSnapshot(q, (snapshot) => {
             const feed = document.getElementById('feed');
             feed.innerHTML = "";
             snapshot.forEach((doc) => {
                 const data = doc.data();
+                const time = data.timestamp ? data.timestamp.toDate().toLocaleTimeString() : "...";
+                
                 feed.innerHTML += `
                     <div class="post">
-                        <span class="time">${data.timestamp?.toDate().toLocaleTimeString() || '...'}</span>
+                        <button class="delete-btn" onclick="deletePost('${doc.id}')">🗑</button>
+                        <span class="time">${time}</span>
                         <h3>${data.name}</h3>
-                        <p style="margin: 5px 0;">${data.email}</p>
-                        <button class="like-btn" onclick="processLike('${doc.id}')">👍 ${data.likes || 0}</button>
+                        <p>${data.email}</p>
+                        <button class="like-btn" onclick="processLike('${doc.id}')">
+                            👍 <span>${data.likes || 0}</span>
+                        </button>
                     </div>
                 `;
             });
